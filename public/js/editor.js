@@ -1,0 +1,447 @@
+(() => {
+    const BASE = window.FPOLY_BASE_URL || '';
+    const CSRF = window.FPOLY_CSRF_TOKEN || '';
+
+    const state = {
+        originalName: '',
+        originalPath: '',
+        processedPath: '',
+        originalUrl: '',
+        previewUrl: '',
+        origWidth: 0,
+        origHeight: 0,
+        currentWidth: 0,
+        currentHeight: 0,
+        format: 'jpg',
+        bgRemovedSource: '',
+        params: {
+            rotate: 0,
+            flip: 'none',
+            resize_width: null,
+            resize_height: null,
+            crop: null,
+            brightness: 0,
+            contrast: 0,
+            blur: 0,
+            sharpen: 0,
+            preset: 'none',
+            bg_color: '',
+            watermark_text: '',
+            watermark_size: 28,
+            watermark_color: '#FFFFFF',
+            watermark_position: 'bottom-right',
+            watermark_opacity: 75,
+            format: 'jpg',
+            quality: 90,
+        },
+    };
+
+    const el = {
+        uploadInput: document.getElementById('image-upload-input'),
+        dropzone: document.getElementById('upload-dropzone'),
+        previewWrapper: document.getElementById('preview-wrapper'),
+        previewImg: document.getElementById('preview-image'),
+        compareBadge: document.getElementById('compare-badge'),
+        loader: document.getElementById('canvas-loader'),
+        loaderText: document.getElementById('loader-text'),
+        filename: document.getElementById('image-filename'),
+        metaBadge: document.getElementById('image-meta-badge'),
+        btnCompare: document.getElementById('btn-compare-toggle'),
+        btnReset: document.getElementById('btn-reset-params'),
+        btnApply: document.getElementById('btn-apply-edits'),
+        btnDownload: document.getElementById('btn-download-image'),
+        btnSave: document.getElementById('btn-save-project'),
+        btnAiRemoveBg: document.getElementById('btn-ai-remove-bg'),
+        btnApplyBgColor: document.getElementById('btn-apply-bg-color'),
+    };
+
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const colors = {
+            success: 'bg-emerald-900/90 border-emerald-500/50 text-emerald-100',
+            error: 'bg-rose-900/90 border-rose-500/50 text-rose-100',
+            info: 'bg-slate-800/95 border-slate-600 text-slate-100',
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-4 py-3 rounded-xl border text-sm shadow-xl backdrop-blur transition ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3800);
+    }
+
+    function setLoading(loading, text = 'Đang xử lý ảnh...') {
+        el.loaderText.textContent = text;
+        el.loader.classList.toggle('hidden', !loading);
+    }
+
+    function enableControls(enabled) {
+        [el.btnCompare, el.btnReset, el.btnApply, el.btnSave, el.btnAiRemoveBg, el.btnApplyBgColor].forEach((btn) => {
+            if (btn) btn.disabled = !enabled;
+        });
+        if (el.btnDownload) {
+            el.btnDownload.classList.toggle('pointer-events-none', !enabled);
+            el.btnDownload.classList.toggle('opacity-40', !enabled);
+        }
+    }
+
+    function updatePreviewUI(url, width, height, sizeKb, format) {
+        state.previewUrl = url;
+        state.currentWidth = width;
+        state.currentHeight = height;
+        state.format = format;
+
+        el.dropzone.classList.add('hidden');
+        el.previewWrapper.classList.remove('hidden');
+        el.previewImg.src = url;
+
+        el.metaBadge.textContent = `${width}×${height} px • ${sizeKb} KB • ${format.toUpperCase()}`;
+        el.metaBadge.classList.remove('hidden');
+
+        el.btnDownload.href = url.split('?')[0];
+        el.btnDownload.setAttribute('download', `fpoly_click_${Date.now()}.${format}`);
+        enableControls(true);
+    }
+
+    async function uploadFile(file) {
+        if (!file) return;
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('csrf_token', CSRF);
+
+        setLoading(true, 'Đang tải ảnh lên máy chủ...');
+        try {
+            const res = await fetch(`${BASE}/api/editor/upload`, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Lỗi tải ảnh');
+
+            state.originalName = data.original_name;
+            state.originalPath = data.original_path;
+            state.processedPath = data.processed_path;
+            state.originalUrl = data.original_url;
+            state.origWidth = data.width;
+            state.origHeight = data.height;
+            state.bgRemovedSource = '';
+
+            el.filename.textContent = data.original_name;
+            document.getElementById('param-resize-w').value = data.width;
+            document.getElementById('param-resize-h').value = data.height;
+            document.getElementById('export-format').value = data.format;
+            state.params.format = data.format;
+
+            updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, data.format);
+            showToast('Tải ảnh lên thành công!', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    function collectParamsFromUI() {
+        const rw = parseInt(document.getElementById('param-resize-w').value, 10);
+        const rh = parseInt(document.getElementById('param-resize-h').value, 10);
+
+        const cx = parseInt(document.getElementById('crop-x').value, 10);
+        const cy = parseInt(document.getElementById('crop-y').value, 10);
+        const cw = parseInt(document.getElementById('crop-w').value, 10);
+        const ch = parseInt(document.getElementById('crop-h').value, 10);
+
+        state.params.rotate = parseInt(document.getElementById('param-rotate').value, 10) || 0;
+        state.params.resize_width = (!isNaN(rw) && rw > 0 && rw !== state.origWidth) ? rw : null;
+        state.params.resize_height = (!isNaN(rh) && rh > 0 && rh !== state.origHeight) ? rh : null;
+        state.params.crop = (!isNaN(cw) && cw > 0 && !isNaN(ch) && ch > 0)
+            ? { x: isNaN(cx) ? 0 : cx, y: isNaN(cy) ? 0 : cy, width: cw, height: ch }
+            : null;
+
+        state.params.brightness = parseInt(document.getElementById('param-brightness').value, 10) || 0;
+        state.params.contrast = parseInt(document.getElementById('param-contrast').value, 10) || 0;
+        state.params.blur = parseInt(document.getElementById('param-blur').value, 10) || 0;
+        state.params.sharpen = parseInt(document.getElementById('param-sharpen').value, 10) || 0;
+
+        state.params.watermark_text = document.getElementById('wm-text').value.trim();
+        state.params.watermark_size = parseInt(document.getElementById('wm-size').value, 10) || 28;
+        state.params.watermark_color = document.getElementById('wm-color').value;
+        state.params.watermark_position = document.getElementById('wm-position').value;
+        state.params.watermark_opacity = parseInt(document.getElementById('wm-opacity').value, 10) || 75;
+
+        state.params.format = document.getElementById('export-format').value;
+        state.params.quality = parseInt(document.getElementById('export-quality').value, 10) || 90;
+    }
+
+    async function applyEdits() {
+        const source = state.bgRemovedSource || state.originalPath;
+        if (!source) return;
+
+        collectParamsFromUI();
+        const formData = new FormData();
+        formData.append('csrf_token', CSRF);
+        formData.append('source_path', source);
+        formData.append('params', JSON.stringify(state.params));
+
+        const logoInput = document.getElementById('wm-logo-file');
+        if (logoInput && logoInput.files[0]) {
+            formData.append('logo_watermark', logoInput.files[0]);
+        }
+
+        setLoading(true, 'Đang xử lý ảnh bằng PHP GD...');
+        try {
+            const res = await fetch(`${BASE}/api/editor/process`, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Xử lý ảnh thất bại');
+
+            state.processedPath = data.processed_path;
+            updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, data.format);
+            showToast('Đã áp dụng chỉnh sửa!', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    // Tab switching
+    document.querySelectorAll('.tool-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tool-tab').forEach((b) => {
+                b.classList.remove('active', 'bg-[#FF5A1F]/15', 'text-[#FF5A1F]', 'border-[#FF5A1F]/30');
+                b.classList.add('text-slate-300', 'border-transparent');
+            });
+            btn.classList.add('active', 'bg-[#FF5A1F]/15', 'text-[#FF5A1F]', 'border-[#FF5A1F]/30');
+            btn.classList.remove('text-slate-300', 'border-transparent');
+
+            const tab = btn.dataset.tab;
+            document.querySelectorAll('.tool-panel').forEach((p) => p.classList.add('hidden'));
+            const target = document.getElementById(`panel-${tab}`);
+            if (target) target.classList.remove('hidden');
+        });
+    });
+
+    // Dropzone & File Input
+    el.dropzone.addEventListener('click', () => el.uploadInput.click());
+    el.uploadInput.addEventListener('change', (e) => uploadFile(e.target.files[0]));
+
+    el.dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.add('border-[#FF5A1F]');
+    });
+    el.dropzone.addEventListener('dragleave', () => el.dropzone.classList.remove('border-[#FF5A1F]'));
+    el.dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.remove('border-[#FF5A1F]');
+        if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    });
+
+    // Live slider label bindings
+    const sliderBindings = [
+        ['param-rotate', 'val-rotate', '°'],
+        ['param-brightness', 'val-brightness', ''],
+        ['param-contrast', 'val-contrast', ''],
+        ['param-blur', 'val-blur', ''],
+        ['param-sharpen', 'val-sharpen', ''],
+        ['wm-opacity', 'val-wm-opacity', '%'],
+        ['export-quality', 'val-quality', '%'],
+    ];
+    sliderBindings.forEach(([inputId, labelId, suffix]) => {
+        const inp = document.getElementById(inputId);
+        const lbl = document.getElementById(labelId);
+        if (inp && lbl) {
+            inp.addEventListener('input', () => { lbl.textContent = inp.value + suffix; });
+        }
+    });
+
+    // Keep aspect ratio on resize
+    const resizeW = document.getElementById('param-resize-w');
+    const resizeH = document.getElementById('param-resize-h');
+    const keepRatio = document.getElementById('param-keep-ratio');
+    resizeW.addEventListener('input', () => {
+        if (keepRatio.checked && state.origWidth > 0) {
+            const w = parseInt(resizeW.value, 10);
+            if (w > 0) resizeH.value = Math.round((w * state.origHeight) / state.origWidth);
+        }
+    });
+    resizeH.addEventListener('input', () => {
+        if (keepRatio.checked && state.origHeight > 0) {
+            const h = parseInt(resizeH.value, 10);
+            if (h > 0) resizeW.value = Math.round((h * state.origWidth) / state.origHeight);
+        }
+    });
+
+    // Quick rotate & flip
+    document.querySelectorAll('.btn-quick-rotate').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const delta = parseInt(btn.dataset.rotate, 10);
+            const slider = document.getElementById('param-rotate');
+            let next = ((parseInt(slider.value, 10) || 0) + delta) % 360;
+            if (next > 180) next -= 360;
+            if (next < -180) next += 360;
+            slider.value = next;
+            document.getElementById('val-rotate').textContent = `${next}°`;
+            applyEdits();
+        });
+    });
+
+    document.querySelectorAll('.btn-quick-flip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const mode = btn.dataset.flip;
+            state.params.flip = state.params.flip === mode ? 'none' : mode;
+            applyEdits();
+        });
+    });
+
+    // Preset buttons
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.preset-btn').forEach((b) => {
+                b.classList.remove('active', 'bg-[#FF5A1F]/15', 'text-[#FF5A1F]', 'border-[#FF5A1F]/40');
+                b.classList.add('bg-slate-800', 'text-slate-200', 'border-slate-700');
+            });
+            btn.classList.add('active', 'bg-[#FF5A1F]/15', 'text-[#FF5A1F]', 'border-[#FF5A1F]/40');
+            btn.classList.remove('bg-slate-800', 'text-slate-200', 'border-slate-700');
+            state.params.preset = btn.dataset.preset;
+            applyEdits();
+        });
+    });
+
+    // Before / After compare (hold mouse or touch)
+    const showOriginal = () => {
+        if (!state.originalUrl) return;
+        el.previewImg.src = state.originalUrl;
+        el.compareBadge.classList.remove('hidden');
+    };
+    const showProcessed = () => {
+        if (!state.previewUrl) return;
+        el.previewImg.src = state.previewUrl;
+        el.compareBadge.classList.add('hidden');
+    };
+    el.btnCompare.addEventListener('mousedown', showOriginal);
+    el.btnCompare.addEventListener('mouseup', showProcessed);
+    el.btnCompare.addEventListener('mouseleave', showProcessed);
+    el.btnCompare.addEventListener('touchstart', showOriginal);
+    el.btnCompare.addEventListener('touchend', showProcessed);
+
+    // Reset all params
+    el.btnReset.addEventListener('click', () => {
+        state.bgRemovedSource = '';
+        state.params.flip = 'none';
+        state.params.preset = 'none';
+        state.params.bg_color = '';
+        ['param-rotate', 'param-brightness', 'param-contrast', 'param-blur', 'param-sharpen'].forEach((id) => {
+            document.getElementById(id).value = 0;
+        });
+        document.getElementById('val-rotate').textContent = '0°';
+        ['val-brightness', 'val-contrast', 'val-blur', 'val-sharpen'].forEach((id) => {
+            document.getElementById(id).textContent = '0';
+        });
+        document.getElementById('wm-text').value = '';
+        document.getElementById('param-resize-w').value = state.origWidth;
+        document.getElementById('param-resize-h').value = state.origHeight;
+        ['crop-x', 'crop-y', 'crop-w', 'crop-h'].forEach((id) => { document.getElementById(id).value = ''; });
+        applyEdits();
+    });
+
+    el.btnApply.addEventListener('click', applyEdits);
+
+    // AI Remove Background
+    el.btnAiRemoveBg.addEventListener('click', async () => {
+        if (!state.originalPath) return;
+        const formData = new FormData();
+        formData.append('csrf_token', CSRF);
+        formData.append('source_path', state.processedPath || state.originalPath);
+
+        setLoading(true, 'Đang gửi ảnh tới AI Remove.bg...');
+        try {
+            const res = await fetch(`${BASE}/api/editor/remove-bg`, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'AI xử lý thất bại');
+
+            state.bgRemovedSource = data.processed_path;
+            state.processedPath = data.processed_path;
+            document.getElementById('export-format').value = 'png';
+            state.params.format = 'png';
+            updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, 'png');
+            showToast(data.notice || 'Đã tách phông nền thành công!', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(false);
+        }
+    });
+
+    document.querySelectorAll('.btn-bg-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (!state.originalPath && !state.bgRemovedSource) return;
+            const bg = btn.dataset.bg || '';
+            state.params.bg_color = bg;
+            if (bg) document.getElementById('param-bg-color').value = bg;
+            applyEdits();
+        });
+    });
+
+    el.btnApplyBgColor.addEventListener('click', () => {
+        state.params.bg_color = document.getElementById('param-bg-color').value;
+        applyEdits();
+    });
+
+    // Save Project to My History
+    el.btnSave.addEventListener('click', async () => {
+        if (!window.FPOLY_IS_LOGGED_IN) {
+            showToast('Vui lòng đăng nhập để lưu dự án vào kho cá nhân.', 'info');
+            setTimeout(() => { window.location.href = `${BASE}/login`; }, 1200);
+            return;
+        }
+        if (!state.processedPath) return;
+
+        const customName = prompt('Nhập tên dự án để lưu vào kho:', state.originalName || 'Fpoly Click Project');
+        if (customName === null) return;
+
+        collectParamsFromUI();
+        const formData = new FormData();
+        formData.append('csrf_token', CSRF);
+        formData.append('original_name', customName.trim() || state.originalName);
+        formData.append('original_path', state.originalPath);
+        formData.append('processed_path', state.processedPath);
+        formData.append('file_format', state.format);
+        formData.append('width', state.currentWidth);
+        formData.append('height', state.currentHeight);
+        formData.append('edit_params_json', JSON.stringify(state.params));
+
+        setLoading(true, 'Đang lưu dự án vào kho của tôi...');
+        try {
+            const res = await fetch(`${BASE}/api/editor/save`, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Không thể lưu dự án');
+            showToast(data.message, 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(false);
+        }
+    });
+
+    // Load initial project when clicking "Chỉnh sửa tiếp" from History
+    if (window.FPOLY_INITIAL_PROJECT) {
+        const p = window.FPOLY_INITIAL_PROJECT;
+        state.originalName = p.original_name;
+        state.originalPath = p.original_path;
+        state.processedPath = p.processed_path;
+        state.originalUrl = `${BASE}/${p.original_path}?t=${Date.now()}`;
+        state.origWidth = parseInt(p.width, 10) || 0;
+        state.origHeight = parseInt(p.height, 10) || 0;
+        el.filename.textContent = p.original_name;
+
+        try {
+            const saved = JSON.parse(p.edit_params_json || '{}');
+            Object.assign(state.params, saved);
+            document.getElementById('param-rotate').value = state.params.rotate || 0;
+            document.getElementById('param-brightness').value = state.params.brightness || 0;
+            document.getElementById('param-contrast').value = state.params.contrast || 0;
+            document.getElementById('param-blur').value = state.params.blur || 0;
+            document.getElementById('param-sharpen').value = state.params.sharpen || 0;
+            document.getElementById('wm-text').value = state.params.watermark_text || '';
+            document.getElementById('export-format').value = p.file_format || 'jpg';
+        } catch (_) {}
+
+        updatePreviewUI(`${BASE}/${p.processed_path}?t=${Date.now()}`, p.width, p.height, p.file_size_kb, p.file_format);
+    }
+})();

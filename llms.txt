@@ -1,0 +1,11 @@
+# Fpoly Click
+> Ứng dụng web xử lý ảnh trực tuyến mã nguồn mở bằng PHP 8.x MVC, MySQL, PHP GD & Tailwind CSS.
+
+## Tính năng chính
+- Studio chỉnh sửa ảnh trực tuyến (Crop, Rotate, Flip, Resize, Filters, Presets, Watermark).
+- Xử lý hàng loạt tối đa 20 ảnh & đóng gói tải về 1 file ZIP (ZipArchive).
+- AI Xóa phông nền (Remove.bg API + chế độ AI Demo Local GD) & ghép nền ảnh thẻ.
+- Quản lý tài khoản & Kho dự án cá nhân lưu thông số chỉnh sửa.
+
+## Mã nguồn
+- GitHub: https://github.com/mhiep20077-byte/web_polyclick

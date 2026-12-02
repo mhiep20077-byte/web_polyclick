@@ -1,0 +1,9 @@
+.env
+public/uploads/originals/*
+!public/uploads/originals/.gitkeep
+public/uploads/processed/*
+!public/uploads/processed/.gitkeep
+web Fpoly click/
+*.log
+.DS_Store
+Thumbs.db

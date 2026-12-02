@@ -1,0 +1,8 @@
+# Chặn tuyệt đối việc thực thi file PHP/Script bên trong thư mục uploads (chống Web Shell)
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
