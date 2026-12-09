@@ -2,13 +2,15 @@
 declare(strict_types=1);
 
 require_once APP_PATH . '/Services/ImageProcessor.php';
+require_once APP_PATH . '/Services/SimpleZipWriter.php';
 
 class BatchController extends Controller
 {
     public function index(): void
     {
         $this->view('batch/index', [
-            'zipAvailable' => class_exists('ZipArchive'),
+            'zipAvailable' => true,
+            'zipEngine'    => class_exists('ZipArchive') ? 'ZipArchive (Native)' : 'Pure-PHP PKZIP Fallback',
         ]);
     }
 
@@ -19,13 +21,6 @@ class BatchController extends Controller
     {
         if (!$this->verifyCsrf()) {
             $this->json(['success' => false, 'message' => 'CSRF token không hợp lệ.'], 403);
-        }
-
-        if (!class_exists('ZipArchive')) {
-            $this->json([
-                'success' => false,
-                'message' => 'PHP chưa bật extension=zip trong php.ini. Vui lòng bật extension=zip để nén file hàng loạt.',
-            ], 500);
         }
 
         if (empty($_FILES['images']['name']) || !is_array($_FILES['images']['name'])) {
@@ -53,8 +48,9 @@ class BatchController extends Controller
         $zipRelPath = 'public/uploads/processed/' . $zipFilename;
         $zipFullPath = UPLOAD_PROCESSED_DIR . '/' . $zipFilename;
 
-        $zip = new ZipArchive();
-        if ($zip->open($zipFullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        $useNativeZip = class_exists('ZipArchive');
+        $zip = $useNativeZip ? new ZipArchive() : new SimpleZipWriter();
+        if ($useNativeZip && $zip->open($zipFullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             $this->json(['success' => false, 'message' => 'Không thể khởi tạo tệp nén ZIP.'], 500);
         }
 
@@ -117,16 +113,19 @@ class BatchController extends Controller
                 ];
             }
 
-            $zip->close();
+            if ($useNativeZip) {
+                $zip->close();
+            } else {
+                $zip->save($zipFullPath);
+            }
 
-            // Xóa các file ảnh trung gian sau khi đã đóng gói vào ZIP
             foreach ($tempFiles as $tmp) {
                 if (is_file($tmp)) {
                     @unlink($tmp);
                 }
             }
 
-            if (count($stats) === 0) {
+            if (count($stats) === 0 || !is_file($zipFullPath)) {
                 @unlink($zipFullPath);
                 $this->json(['success' => false, 'message' => 'Không có ảnh hợp lệ nào được xử lý.'], 400);
             }
@@ -140,9 +139,16 @@ class BatchController extends Controller
                 'stats'        => $stats,
             ]);
         } catch (Throwable $e) {
-            @$zip->close();
+            if ($useNativeZip && $zip instanceof ZipArchive) {
+                @$zip->close();
+            }
             if (is_file($zipFullPath)) {
                 @unlink($zipFullPath);
+            }
+            foreach ($tempFiles as $tmp) {
+                if (is_file($tmp)) {
+                    @unlink($tmp);
+                }
             }
             $this->json(['success' => false, 'message' => $e->getMessage()], 400);
         }

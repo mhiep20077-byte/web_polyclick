@@ -16,6 +16,12 @@ $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8')
         </a>
     </div>
 
+    <?php if (!empty($dbError)): ?>
+        <div class="p-4 rounded-xl bg-rose-950/70 border border-rose-500/40 text-sm text-rose-200">
+            <?= $esc($dbError) ?>
+        </div>
+    <?php endif; ?>
+
     <?php if (empty($projects)): ?>
         <div class="bg-[#0B1120] border border-slate-800 rounded-2xl p-12 text-center">
             <p class="text-slate-400 mb-4">Bạn chưa lưu dự án ảnh nào vào kho cá nhân.</p>
@@ -42,6 +48,9 @@ $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8')
                                 <span class="px-2 py-0.5 rounded bg-slate-800"><?= (int) $p['width'] ?>×<?= (int) $p['height'] ?></span>
                                 <span class="px-2 py-0.5 rounded bg-slate-800"><?= $esc((string) $p['file_size_kb']) ?> KB</span>
                             </div>
+                            <p class="text-[11px] text-slate-500 mt-1.5">
+                                Ngày tạo: <?= $esc(date('d/m/Y H:i', strtotime((string) $p['created_at']))) ?>
+                            </p>
                         </div>
 
                         <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800 text-xs font-medium">

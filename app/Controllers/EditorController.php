@@ -13,10 +13,22 @@ class EditorController extends Controller
         $projectId = (int) ($_GET['project_id'] ?? 0);
 
         if ($projectId > 0 && $this->currentUser() !== null) {
-            $projectModel = new ImageProject();
-            $project = $projectModel->findByIdForUser($projectId, (int) $this->currentUser()['id']);
-            if ($project !== null) {
-                $initialProject = $project;
+            try {
+                $projectModel = new ImageProject();
+                $project = $projectModel->findByIdForUser($projectId, (int) $this->currentUser()['id']);
+                if ($project !== null) {
+                    $origFull = $this->resolveUploadPath((string) $project['original_path']);
+                    if ($origFull !== null && is_file($origFull)) {
+                        $origInfo = @getimagesize($origFull);
+                        if ($origInfo !== false) {
+                            $project['orig_width'] = (int) $origInfo[0];
+                            $project['orig_height'] = (int) $origInfo[1];
+                        }
+                    }
+                    $initialProject = $project;
+                }
+            } catch (PDOException $e) {
+                $initialProject = null;
             }
         }
 

@@ -48,6 +48,9 @@ require VIEWS_PATH . '/layouts/header.php';
             </div>
 
             <div class="flex items-center gap-2">
+                <label for="image-upload-input" class="lg:hidden cursor-pointer px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                    📁 Chọn ảnh
+                </label>
                 <button type="button" id="btn-compare-toggle" disabled
                         class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
                     👁️ Giữ để xem Ảnh gốc
@@ -76,9 +79,12 @@ require VIEWS_PATH . '/layouts/header.php';
             </div>
 
             <!-- Ảnh xem trước -->
-            <div id="preview-wrapper" class="hidden relative max-w-full max-h-full flex items-center justify-center">
-                <img id="preview-image" src="" alt="Preview" class="max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border border-slate-700/80 select-none">
-                <span id="compare-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 text-white text-xs font-semibold border border-white/20">
+            <div id="preview-wrapper" class="hidden relative max-w-full max-h-full inline-flex items-center justify-center">
+                <img id="preview-image" src="" alt="Preview" draggable="false" class="max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border border-slate-700/80 select-none">
+                <div id="crop-overlay" class="hidden absolute inset-0 cursor-crosshair z-10 rounded-lg bg-black/25">
+                    <div id="crop-selection" class="hidden absolute border-2 border-[#FF5A1F] bg-[#FF5A1F]/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] pointer-events-none"></div>
+                </div>
+                <span id="compare-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 text-white text-xs font-semibold border border-white/20 z-20">
                     ẢNH GỐC
                 </span>
             </div>
@@ -135,8 +141,14 @@ require VIEWS_PATH . '/layouts/header.php';
                 </label>
             </div>
 
-            <div class="pt-2 border-t border-slate-800">
-                <label class="block text-xs text-slate-400 mb-1.5">Cắt ảnh theo tọa độ (Crop px)</label>
+            <div class="pt-2 border-t border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs text-slate-400">Cắt ảnh theo tọa độ (Crop px)</label>
+                    <button type="button" id="btn-toggle-crop-mode" disabled
+                            class="disabled:opacity-40 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] text-[#FF5A1F] border border-slate-700 transition">
+                        📐 Kéo chọn vùng cắt
+                    </button>
+                </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                     <input type="number" id="crop-x" min="0" placeholder="X (0)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
                     <input type="number" id="crop-y" min="0" placeholder="Y (0)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
