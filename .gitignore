@@ -1,4 +1,5 @@
 .env
+.env.deploy
 public/uploads/originals/*
 !public/uploads/originals/.gitkeep
 public/uploads/processed/*
@@ -7,3 +8,6 @@ web Fpoly click/
 *.log
 .DS_Store
 Thumbs.db
+
+# Bypass AI by LENGOC VTR workspace anchor
+.gemini/

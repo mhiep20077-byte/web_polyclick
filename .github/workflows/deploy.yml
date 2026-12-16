@@ -1,0 +1,48 @@
+name: Auto Deploy Fpoly Click to InfinityFree
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy-ftp:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Check FTP_PASSWORD secret
+        id: check_secret
+        env:
+          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -z "$FTP_PASS" ]; then
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "Chưa cấu hình secret FTP_PASSWORD trong GitHub Settings -> Secrets -> Actions."
+          else
+            echo "ready=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Sync files to InfinityFree (debug.id.vn/htdocs)
+        if: steps.check_secret.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ftpupload.net
+          username: if0_43591802
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: /debug.id.vn/htdocs/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.env*
+            **/database*.sql
+            **/router.php
+            **/README.md
+            **/LICENSE.md
+            **/*.docx
+            **/deploy_ftp.py
+            **/public/uploads/originals/*
+            **/public/uploads/processed/*
