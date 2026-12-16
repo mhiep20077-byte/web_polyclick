@@ -339,5 +339,5 @@ require VIEWS_PATH . '/layouts/header.php';
 <script>
     window.FPOLY_INITIAL_PROJECT = <?= json_encode($initialProject ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 </script>
-<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js?v=20261216', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require VIEWS_PATH . '/layouts/footer.php'; ?>

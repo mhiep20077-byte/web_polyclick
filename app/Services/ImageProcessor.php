@@ -328,20 +328,49 @@ class ImageProcessor
     }
 
     /**
-     * Làm mờ Gaussian (0 đến 20 lần lặp).
+     * Làm mờ Gaussian rõ nét (0 đến 15) — hỗ trợ cả ảnh độ phân giải cao.
      */
     public function applyBlur(int $passes): self
     {
         $this->ensureLoaded();
         $passes = max(0, min(20, $passes));
-        for ($i = 0; $i < $passes; $i++) {
+        if ($passes === 0) {
+            return $this;
+        }
+
+        $w = imagesx($this->image);
+        $h = imagesy($this->image);
+
+        // Với ảnh lớn, thu nhỏ nhẹ theo cường độ blur -> Gaussian Blur -> phóng lại để hiệu ứng mờ rõ & nhanh
+        if ($passes >= 2 && max($w, $h) > 320) {
+            $scale = max(0.18, 1.0 - ($passes * 0.045));
+            $smallW = max(32, (int) round($w * $scale));
+            $smallH = max(32, (int) round($h * $scale));
+
+            $small = $this->createTransparentCanvas($smallW, $smallH);
+            imagecopyresampled($small, $this->image, 0, 0, 0, 0, $smallW, $smallH, $w, $h);
+            $blurLoops = min(18, $passes + 2);
+            for ($i = 0; $i < $blurLoops; $i++) {
+                imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+
+            $restored = $this->createTransparentCanvas($w, $h);
+            imagecopyresampled($restored, $small, 0, 0, 0, 0, $w, $h, $smallW, $smallH);
+            imagedestroy($small);
+            imagedestroy($this->image);
+            $this->image = $restored;
+            return $this;
+        }
+
+        $loops = $passes * 3;
+        for ($i = 0; $i < $loops; $i++) {
             imagefilter($this->image, IMG_FILTER_GAUSSIAN_BLUR);
         }
         return $this;
     }
 
     /**
-     * Tăng độ sắc nét (0 đến 10) bằng ma trận tích chập (convolution).
+     * Tăng độ sắc nét (0 đến 10) bằng ma trận tích chập (convolution) an toàn không chia 0.
      */
     public function applySharpen(int $amount): self
     {
@@ -351,13 +380,14 @@ class ImageProcessor
             return $this;
         }
 
-        $center = 8.0 + (10 - $amount) * 0.8;
+        // amount = 1 -> center = 18.9 (divisor 10.9, nhẹ); amount = 10 -> center = 9.0 (divisor 1.0, rất sắc nét)
+        $center = 9.0 + (10 - $amount) * 1.1;
         $matrix = [
             [-1.0, -1.0, -1.0],
             [-1.0, $center, -1.0],
             [-1.0, -1.0, -1.0],
         ];
-        $divisor = array_sum(array_map('array_sum', $matrix));
+        $divisor = max(1.0, $center - 8.0);
         imageconvolution($this->image, $matrix, $divisor, 0);
 
         return $this;

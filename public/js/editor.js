@@ -36,6 +36,8 @@
         format: 'jpg',
         bgRemovedSource: '',
         cropMode: false,
+        requestSeq: 0,
+        debounceTimer: null,
         params: defaultParams(),
     };
 
@@ -73,12 +75,49 @@
         toast.className = `px-4 py-3 rounded-xl border text-sm shadow-xl backdrop-blur transition ${colors[type] || colors.info}`;
         toast.textContent = message;
         container.appendChild(toast);
-        setTimeout(() => toast.remove(), 3800);
+        setTimeout(() => toast.remove(), 3000);
     }
 
     function setLoading(loading, text = 'Đang xử lý ảnh...') {
         el.loaderText.textContent = text;
         el.loader.classList.toggle('hidden', !loading);
+    }
+
+    function clearLiveCssPreview() {
+        if (!el.previewImg) return;
+        el.previewImg.style.filter = '';
+        el.previewImg.style.transform = '';
+    }
+
+    // Hiệu ứng xem trước tức thì (CSS) khi đang kéo thanh trượt trước khi PHP GD render xong
+    function applyLiveCssPreview() {
+        if (!el.previewImg || (!state.originalPath && !state.processedPath)) return;
+        const bright = parseInt(document.getElementById('param-brightness').value, 10) || 0;
+        const contr = parseInt(document.getElementById('param-contrast').value, 10) || 0;
+        const blur = parseInt(document.getElementById('param-blur').value, 10) || 0;
+        const rot = parseInt(document.getElementById('param-rotate').value, 10) || 0;
+
+        // Tính mức chênh lệch so với lần render PHP GD gần nhất để không bị cộng dồn filter
+        const dBright = bright - (state.params.brightness || 0);
+        const dContr = contr - (state.params.contrast || 0);
+        const dBlur = Math.max(0, blur - (state.params.blur || 0));
+        const dRot = rot - (state.params.rotate || 0);
+
+        const filters = [];
+        if (dBright !== 0) filters.push(`brightness(${Math.max(0.15, 1 + dBright / 100).toFixed(2)})`);
+        if (dContr !== 0) filters.push(`contrast(${Math.max(0.15, 1 + dContr / 100).toFixed(2)})`);
+        if (dBlur > 0) filters.push(`blur(${(dBlur * 0.9).toFixed(1)}px)`);
+
+        el.previewImg.style.filter = filters.join(' ');
+        el.previewImg.style.transform = dRot !== 0 ? `rotate(${dRot}deg)` : '';
+    }
+
+    function scheduleAutoApply(delayMs = 280) {
+        if (!state.originalPath && !state.bgRemovedSource) return;
+        clearTimeout(state.debounceTimer);
+        state.debounceTimer = setTimeout(() => {
+            applyEdits(true);
+        }, delayMs);
     }
 
     function enableControls(enabled) {
@@ -162,19 +201,22 @@
     }
 
     function updatePreviewUI(url, width, height, sizeKb, format) {
-        state.previewUrl = url;
+        const cleanUrl = url.split('?')[0];
+        const freshUrl = `${cleanUrl}?t=${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+        state.previewUrl = freshUrl;
         state.currentWidth = width;
         state.currentHeight = height;
         state.format = format;
 
         el.dropzone.classList.add('hidden');
         el.previewWrapper.classList.remove('hidden');
-        el.previewImg.src = url;
+        clearLiveCssPreview();
+        el.previewImg.src = freshUrl;
 
         el.metaBadge.textContent = `${width}×${height} px • ${sizeKb} KB • ${format.toUpperCase()}`;
         el.metaBadge.classList.remove('hidden');
 
-        el.btnDownload.href = url.split('?')[0];
+        el.btnDownload.href = cleanUrl;
         el.btnDownload.setAttribute('download', `fpoly_click_${Date.now()}.${format}`);
         enableControls(true);
     }
@@ -194,7 +236,7 @@
             state.originalName = data.original_name;
             state.originalPath = data.original_path;
             state.processedPath = data.processed_path;
-            state.originalUrl = data.original_url;
+            state.originalUrl = data.original_url.split('?')[0] + '?t=' + Date.now();
             state.origWidth = data.width;
             state.origHeight = data.height;
             state.bgRemovedSource = '';
@@ -248,12 +290,15 @@
         state.params.quality = parseInt(document.getElementById('export-quality').value, 10) || 90;
     }
 
-    async function applyEdits() {
+    async function applyEdits(silent = false) {
         const source = state.bgRemovedSource || state.originalPath;
         if (!source) return;
 
+        clearTimeout(state.debounceTimer);
         collectParamsFromUI();
         setCropMode(false);
+
+        const seq = ++state.requestSeq;
         const formData = new FormData();
         formData.append('csrf_token', CSRF);
         formData.append('source_path', source);
@@ -264,19 +309,29 @@
             formData.append('logo_watermark', logoInput.files[0]);
         }
 
-        setLoading(true, 'Đang xử lý ảnh bằng PHP GD...');
+        if (!silent) {
+            setLoading(true, 'Đang xử lý ảnh bằng PHP GD...');
+        }
         try {
             const res = await fetch(`${BASE}/api/editor/process`, { method: 'POST', body: formData });
             const data = await res.json();
+            if (seq !== state.requestSeq) return; // Bỏ qua phản hồi cũ nếu người dùng tiếp tục kéo
             if (!data.success) throw new Error(data.message || 'Xử lý ảnh thất bại');
 
             state.processedPath = data.processed_path;
             updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, data.format);
-            showToast('Đã áp dụng chỉnh sửa!', 'success');
+            if (!silent) {
+                showToast('Đã áp dụng chỉnh sửa!', 'success');
+            }
         } catch (err) {
-            showToast(err.message, 'error');
+            if (seq === state.requestSeq) {
+                clearLiveCssPreview();
+                showToast(err.message, 'error');
+            }
         } finally {
-            setLoading(false);
+            if (seq === state.requestSeq) {
+                setLoading(false);
+            }
         }
     }
 
@@ -366,23 +421,41 @@
         if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
     });
 
-    // Live slider label bindings
+    // Live slider label + CSS instant preview + auto-apply PHP GD khi thả tay!
     const sliderBindings = [
-        ['param-rotate', 'val-rotate', '°'],
-        ['param-brightness', 'val-brightness', ''],
-        ['param-contrast', 'val-contrast', ''],
-        ['param-blur', 'val-blur', ''],
-        ['param-sharpen', 'val-sharpen', ''],
-        ['wm-opacity', 'val-wm-opacity', '%'],
-        ['export-quality', 'val-quality', '%'],
+        ['param-rotate', 'val-rotate', '°', true],
+        ['param-brightness', 'val-brightness', '', true],
+        ['param-contrast', 'val-contrast', '', true],
+        ['param-blur', 'val-blur', '', true],
+        ['param-sharpen', 'val-sharpen', '', false],
+        ['wm-opacity', 'val-wm-opacity', '%', false],
+        ['export-quality', 'val-quality', '%', false],
     ];
-    sliderBindings.forEach(([inputId, labelId, suffix]) => {
+    sliderBindings.forEach(([inputId, labelId, suffix, useCssPreview]) => {
         const inp = document.getElementById(inputId);
         const lbl = document.getElementById(labelId);
         if (inp && lbl) {
-            inp.addEventListener('input', () => { lbl.textContent = inp.value + suffix; });
+            inp.addEventListener('input', () => {
+                lbl.textContent = inp.value + suffix;
+                if (useCssPreview) applyLiveCssPreview();
+            });
+            inp.addEventListener('change', () => {
+                scheduleAutoApply(120);
+            });
         }
     });
+
+    // Tự động áp dụng khi đổi định dạng xuất hoặc thông số watermark
+    ['export-format', 'wm-position', 'wm-color', 'wm-size', 'wm-logo-file'].forEach((id) => {
+        const node = document.getElementById(id);
+        if (node) {
+            node.addEventListener('change', () => scheduleAutoApply(150));
+        }
+    });
+    const wmTextInput = document.getElementById('wm-text');
+    if (wmTextInput) {
+        wmTextInput.addEventListener('input', () => scheduleAutoApply(450));
+    }
 
     // Keep aspect ratio on resize
     const resizeW = document.getElementById('param-resize-w');
@@ -423,11 +496,26 @@
         });
     });
 
-    // Preset buttons
+    // Preset buttons — bấm "Gốc" sẽ reset toàn bộ Màu sắc & Bộ lọc về 0!
     document.querySelectorAll('.preset-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-            highlightPreset(btn.dataset.preset);
-            state.params.preset = btn.dataset.preset;
+            const preset = btn.dataset.preset;
+            highlightPreset(preset);
+            state.params.preset = preset;
+
+            if (preset === 'none') {
+                state.params.brightness = 0;
+                state.params.contrast = 0;
+                state.params.blur = 0;
+                state.params.sharpen = 0;
+                ['param-brightness', 'param-contrast', 'param-blur', 'param-sharpen'].forEach((id) => {
+                    document.getElementById(id).value = 0;
+                });
+                ['val-brightness', 'val-contrast', 'val-blur', 'val-sharpen'].forEach((id) => {
+                    document.getElementById(id).textContent = '0';
+                });
+                clearLiveCssPreview();
+            }
             applyEdits();
         });
     });
@@ -435,6 +523,7 @@
     // Before / After compare (hold mouse or touch)
     const showOriginal = () => {
         if (!state.originalUrl) return;
+        clearLiveCssPreview();
         el.previewImg.src = state.originalUrl;
         el.compareBadge.classList.remove('hidden');
     };
@@ -449,19 +538,25 @@
     el.btnCompare.addEventListener('touchstart', showOriginal);
     el.btnCompare.addEventListener('touchend', showProcessed);
 
-    // Reset all params
+    // Reset all params -> quay về 100% ảnh gốc ban đầu
     el.btnReset.addEventListener('click', () => {
+        if (!state.originalPath) return;
         state.bgRemovedSource = '';
         state.params = defaultParams();
         state.params.format = state.format || 'jpg';
         const logoInput = document.getElementById('wm-logo-file');
         if (logoInput) logoInput.value = '';
         setCropMode(false);
+        clearLiveCssPreview();
         syncUIFromParams();
+        if (state.originalUrl) {
+            el.previewImg.src = state.originalUrl;
+        }
         applyEdits();
+        showToast('Đã khôi phục về ảnh gốc!', 'info');
     });
 
-    el.btnApply.addEventListener('click', applyEdits);
+    el.btnApply.addEventListener('click', () => applyEdits(false));
 
     // AI Remove Background
     el.btnAiRemoveBg.addEventListener('click', async () => {
