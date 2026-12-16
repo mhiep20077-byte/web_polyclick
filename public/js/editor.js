@@ -36,6 +36,8 @@
         format: 'jpg',
         bgRemovedSource: '',
         cropMode: false,
+        comparingOriginal: false,
+        originalBlobUrl: '',
         requestSeq: 0,
         debounceTimer: null,
         history: [],
@@ -48,6 +50,7 @@
         dropzone: document.getElementById('upload-dropzone'),
         previewWrapper: document.getElementById('preview-wrapper'),
         previewImg: document.getElementById('preview-image'),
+        originalImg: document.getElementById('original-image'),
         cropOverlay: document.getElementById('crop-overlay'),
         cropSelection: document.getElementById('crop-selection'),
         btnCropMode: document.getElementById('btn-toggle-crop-mode'),
@@ -241,6 +244,26 @@
         }
     }
 
+    function setCompareOriginal(active) {
+        state.comparingOriginal = active;
+        if (el.previewImg && el.originalImg) {
+            el.previewImg.classList.toggle('hidden', active);
+            el.originalImg.classList.toggle('hidden', !active);
+        }
+        if (el.compareBadge) {
+            el.compareBadge.classList.toggle('hidden', !active);
+        }
+        if (el.btnCompare) {
+            el.btnCompare.classList.toggle('bg-[#FF5A1F]', active);
+            el.btnCompare.classList.toggle('text-white', active);
+            el.btnCompare.classList.toggle('border-[#FF5A1F]', active);
+            el.btnCompare.classList.toggle('bg-slate-800', !active);
+            el.btnCompare.classList.toggle('text-slate-200', !active);
+            el.btnCompare.classList.toggle('border-slate-700', !active);
+            el.btnCompare.textContent = active ? '👁️ Đang xem Ảnh gốc (Bấm để tắt)' : '👁️ So sánh Ảnh gốc';
+        }
+    }
+
     function updatePreviewUI(url, width, height, sizeKb, format) {
         const cleanUrl = url.split('?')[0];
         const freshUrl = `${cleanUrl}?t=${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -251,6 +274,7 @@
 
         el.dropzone.classList.add('hidden');
         el.previewWrapper.classList.remove('hidden');
+        setCompareOriginal(false);
         clearLiveCssPreview();
         el.previewImg.src = freshUrl;
 
@@ -278,6 +302,13 @@
             state.originalPath = data.original_path;
             state.processedPath = data.processed_path;
             state.originalUrl = data.original_url.split('?')[0] + '?t=' + Date.now();
+            if (state.originalBlobUrl) {
+                URL.revokeObjectURL(state.originalBlobUrl);
+            }
+            state.originalBlobUrl = URL.createObjectURL(file);
+            if (el.originalImg) {
+                el.originalImg.src = state.originalBlobUrl;
+            }
             state.origWidth = data.width;
             state.origHeight = data.height;
             state.bgRemovedSource = '';
@@ -567,23 +598,13 @@
         });
     });
 
-    // Before / After compare (hold mouse or touch)
-    const showOriginal = () => {
-        if (!state.originalUrl) return;
-        clearLiveCssPreview();
-        el.previewImg.src = state.originalUrl;
-        el.compareBadge.classList.remove('hidden');
-    };
-    const showProcessed = () => {
-        if (!state.previewUrl) return;
-        el.previewImg.src = state.previewUrl;
-        el.compareBadge.classList.add('hidden');
-    };
-    el.btnCompare.addEventListener('mousedown', showOriginal);
-    el.btnCompare.addEventListener('mouseup', showProcessed);
-    el.btnCompare.addEventListener('mouseleave', showProcessed);
-    el.btnCompare.addEventListener('touchstart', showOriginal);
-    el.btnCompare.addEventListener('touchend', showProcessed);
+    // Before / After compare (Bấm để bật/tắt tức thì 0ms, không cần giữ chuột!)
+    if (el.btnCompare) {
+        el.btnCompare.addEventListener('click', () => {
+            if (!state.originalUrl && !state.originalBlobUrl) return;
+            setCompareOriginal(!state.comparingOriginal);
+        });
+    }
 
     // Undo / Redo buttons & Keyboard Shortcuts (Ctrl+Z / Ctrl+Y)
     if (el.btnUndo) {
@@ -732,6 +753,9 @@
         state.originalPath = p.original_path;
         state.processedPath = p.processed_path;
         state.originalUrl = `${BASE}/${p.original_path}?t=${Date.now()}`;
+        if (el.originalImg) {
+            el.originalImg.src = state.originalUrl;
+        }
         state.origWidth = parseInt(p.orig_width || p.width, 10) || 0;
         state.origHeight = parseInt(p.orig_height || p.height, 10) || 0;
         el.filename.textContent = p.original_name;

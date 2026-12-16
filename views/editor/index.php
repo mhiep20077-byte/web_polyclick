@@ -61,7 +61,7 @@ require VIEWS_PATH . '/layouts/header.php';
                 </button>
                 <button type="button" id="btn-compare-toggle" disabled
                         class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-                    👁️ Giữ xem Ảnh gốc
+                    👁️ So sánh Ảnh gốc
                 </button>
                 <button type="button" id="btn-reset-params" disabled
                         class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 border border-rose-500/30 transition">
@@ -89,11 +89,12 @@ require VIEWS_PATH . '/layouts/header.php';
             <!-- Ảnh xem trước -->
             <div id="preview-wrapper" class="hidden relative max-w-full max-h-full inline-flex items-center justify-center">
                 <img id="preview-image" src="" alt="Preview" draggable="false" class="max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border border-slate-700/80 select-none">
+                <img id="original-image" src="" alt="Original" draggable="false" class="hidden max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border-2 border-[#FF5A1F] select-none">
                 <div id="crop-overlay" class="hidden absolute inset-0 cursor-crosshair z-10 rounded-lg bg-black/25">
                     <div id="crop-selection" class="hidden absolute border-2 border-[#FF5A1F] bg-[#FF5A1F]/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] pointer-events-none"></div>
                 </div>
-                <span id="compare-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 text-white text-xs font-semibold border border-white/20 z-20">
-                    ẢNH GỐC
+                <span id="compare-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-md bg-[#FF5A1F] text-white text-xs font-bold shadow-lg z-20">
+                    ĐANG XEM ẢNH GỐC
                 </span>
             </div>
 
@@ -351,5 +352,5 @@ require VIEWS_PATH . '/layouts/header.php';
 <script>
     window.FPOLY_INITIAL_PROJECT = <?= json_encode($initialProject ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 </script>
-<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js?v=20261216_2', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js?v=20261216_3', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require VIEWS_PATH . '/layouts/footer.php'; ?>
