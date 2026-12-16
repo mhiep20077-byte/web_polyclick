@@ -38,6 +38,8 @@
         cropMode: false,
         requestSeq: 0,
         debounceTimer: null,
+        history: [],
+        historyIndex: -1,
         params: defaultParams(),
     };
 
@@ -49,6 +51,9 @@
         cropOverlay: document.getElementById('crop-overlay'),
         cropSelection: document.getElementById('crop-selection'),
         btnCropMode: document.getElementById('btn-toggle-crop-mode'),
+        btnUndo: document.getElementById('btn-undo'),
+        btnRedo: document.getElementById('btn-redo'),
+        btnClearWm: document.getElementById('btn-clear-watermark'),
         compareBadge: document.getElementById('compare-badge'),
         loader: document.getElementById('canvas-loader'),
         loaderText: document.getElementById('loader-text'),
@@ -110,6 +115,42 @@
 
         el.previewImg.style.filter = filters.join(' ');
         el.previewImg.style.transform = dRot !== 0 ? `rotate(${dRot}deg)` : '';
+    }
+
+    function updateUndoRedoButtons() {
+        if (el.btnUndo) el.btnUndo.disabled = state.historyIndex <= 0;
+        if (el.btnRedo) el.btnRedo.disabled = state.historyIndex < 0 || state.historyIndex >= state.history.length - 1;
+    }
+
+    function pushHistorySnapshot() {
+        const snap = {
+            params: JSON.parse(JSON.stringify(state.params)),
+            bgRemovedSource: state.bgRemovedSource,
+        };
+        const snapStr = JSON.stringify(snap);
+        if (state.historyIndex >= 0 && JSON.stringify(state.history[state.historyIndex]) === snapStr) {
+            updateUndoRedoButtons();
+            return;
+        }
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(snap);
+        if (state.history.length > 30) {
+            state.history.shift();
+        }
+        state.historyIndex = state.history.length - 1;
+        updateUndoRedoButtons();
+    }
+
+    function restoreHistoryAt(index) {
+        if (index < 0 || index >= state.history.length) return;
+        state.historyIndex = index;
+        const snap = state.history[index];
+        state.params = JSON.parse(JSON.stringify(snap.params));
+        state.bgRemovedSource = snap.bgRemovedSource || '';
+        clearLiveCssPreview();
+        syncUIFromParams();
+        updateUndoRedoButtons();
+        applyEdits(true, false);
     }
 
     function scheduleAutoApply(delayMs = 280) {
@@ -242,12 +283,15 @@
             state.bgRemovedSource = '';
             state.params = defaultParams();
             state.params.format = data.format;
+            state.history = [];
+            state.historyIndex = -1;
 
             const logoInput = document.getElementById('wm-logo-file');
             if (logoInput) logoInput.value = '';
             setCropMode(false);
             el.filename.textContent = data.original_name;
             syncUIFromParams();
+            pushHistorySnapshot();
 
             updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, data.format);
             showToast('Tải ảnh lên thành công!', 'success');
@@ -290,12 +334,15 @@
         state.params.quality = parseInt(document.getElementById('export-quality').value, 10) || 90;
     }
 
-    async function applyEdits(silent = false) {
+    async function applyEdits(silent = false, recordHistory = true) {
         const source = state.bgRemovedSource || state.originalPath;
         if (!source) return;
 
         clearTimeout(state.debounceTimer);
         collectParamsFromUI();
+        if (recordHistory) {
+            pushHistorySnapshot();
+        }
         setCropMode(false);
 
         const seq = ++state.requestSeq;
@@ -538,6 +585,48 @@
     el.btnCompare.addEventListener('touchstart', showOriginal);
     el.btnCompare.addEventListener('touchend', showProcessed);
 
+    // Undo / Redo buttons & Keyboard Shortcuts (Ctrl+Z / Ctrl+Y)
+    if (el.btnUndo) {
+        el.btnUndo.addEventListener('click', () => {
+            if (state.historyIndex > 0) {
+                restoreHistoryAt(state.historyIndex - 1);
+                showToast('Đã hoàn tác thao tác trước (Undo)', 'info');
+            }
+        });
+    }
+    if (el.btnRedo) {
+        el.btnRedo.addEventListener('click', () => {
+            if (state.historyIndex < state.history.length - 1) {
+                restoreHistoryAt(state.historyIndex + 1);
+                showToast('Đã làm lại thao tác (Redo)', 'info');
+            }
+        });
+    }
+    window.addEventListener('keydown', (e) => {
+        if (!e.ctrlKey || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+        if (e.key.toLowerCase() === 'z' && !e.shiftKey && state.historyIndex > 0) {
+            e.preventDefault();
+            restoreHistoryAt(state.historyIndex - 1);
+            showToast('Đã hoàn tác (Ctrl+Z)', 'info');
+        } else if ((e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) && state.historyIndex < state.history.length - 1) {
+            e.preventDefault();
+            restoreHistoryAt(state.historyIndex + 1);
+            showToast('Đã làm lại (Ctrl+Y)', 'info');
+        }
+    });
+
+    // Nút xóa riêng chữ & logo bản quyền
+    if (el.btnClearWm) {
+        el.btnClearWm.addEventListener('click', () => {
+            document.getElementById('wm-text').value = '';
+            const logoInput = document.getElementById('wm-logo-file');
+            if (logoInput) logoInput.value = '';
+            state.params.watermark_text = '';
+            applyEdits();
+            showToast('Đã xóa dấu bản quyền!', 'info');
+        });
+    }
+
     // Reset all params -> quay về 100% ảnh gốc ban đầu
     el.btnReset.addEventListener('click', () => {
         if (!state.originalPath) return;
@@ -575,6 +664,7 @@
             state.processedPath = data.processed_path;
             document.getElementById('export-format').value = 'png';
             state.params.format = 'png';
+            pushHistorySnapshot();
             updatePreviewUI(data.preview_url, data.width, data.height, data.size_kb, 'png');
             showToast(data.notice || 'Đã tách phông nền thành công!', 'success');
         } catch (err) {
@@ -653,6 +743,9 @@
         } catch (_) {}
         state.params.format = p.file_format || state.params.format || 'jpg';
         syncUIFromParams();
+        state.history = [];
+        state.historyIndex = -1;
+        pushHistorySnapshot();
 
         updatePreviewUI(`${BASE}/${p.processed_path}?t=${Date.now()}`, p.width, p.height, p.file_size_kb, p.file_format);
     }

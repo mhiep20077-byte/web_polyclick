@@ -47,17 +47,25 @@ require VIEWS_PATH . '/layouts/header.php';
                 </span>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <label for="image-upload-input" class="lg:hidden cursor-pointer px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
                     📁 Chọn ảnh
                 </label>
+                <button type="button" id="btn-undo" disabled title="Hoàn tác (Ctrl+Z)"
+                        class="disabled:opacity-35 disabled:cursor-not-allowed px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                    ↩ Hoàn tác
+                </button>
+                <button type="button" id="btn-redo" disabled title="Làm lại (Ctrl+Y)"
+                        class="disabled:opacity-35 disabled:cursor-not-allowed px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                    ↪ Làm lại
+                </button>
                 <button type="button" id="btn-compare-toggle" disabled
                         class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-                    👁️ Giữ để xem Ảnh gốc
+                    👁️ Giữ xem Ảnh gốc
                 </button>
                 <button type="button" id="btn-reset-params" disabled
-                        class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
-                    ↺ Đặt lại
+                        class="disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 border border-rose-500/30 transition">
+                    ↺ Về ảnh gốc
                 </button>
             </div>
         </div>
@@ -252,9 +260,13 @@ require VIEWS_PATH . '/layouts/header.php';
                     <input type="range" id="wm-opacity" min="10" max="100" value="75" class="w-full">
                 </div>
 
-                <div class="pt-2 border-t border-slate-800">
-                    <label class="block text-xs text-slate-400 mb-1">Hoặc chèn Logo PNG</label>
+                <div class="pt-2 border-t border-slate-800 space-y-2">
+                    <label class="block text-xs text-slate-400">Hoặc chèn Logo PNG</label>
                     <input type="file" id="wm-logo-file" accept="image/png,image/webp" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700">
+                    <button type="button" id="btn-clear-watermark"
+                            class="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-rose-300 border border-slate-700 transition">
+                        ✕ Xóa chữ &amp; logo bản quyền
+                    </button>
                 </div>
             </div>
         </div>
@@ -339,5 +351,5 @@ require VIEWS_PATH . '/layouts/header.php';
 <script>
     window.FPOLY_INITIAL_PROJECT = <?= json_encode($initialProject ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 </script>
-<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js?v=20261216', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(($baseUrl ?? '') . '/public/js/editor.js?v=20261216_2', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require VIEWS_PATH . '/layouts/footer.php'; ?>
